@@ -1,0 +1,699 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#0f1115">
+<title>Pomodoro Focus</title>
+<style>
+  :root {
+    --bg: #0f1115;
+    --surface: #1a1d24;
+    --surface-2: #232732;
+    --text: #e8eaed;
+    --muted: #8b90a0;
+    --work: #ff6b6b;
+    --break: #4ecdc4;
+    --accent: #ff6b6b;
+    --bar: #ff6b6b;
+    --radius: 16px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    display: flex;
+    justify-content: center;
+    min-height: 100%;
+    padding: env(safe-area-inset-top) 16px calc(24px + env(safe-area-inset-bottom));
+  }
+  .app {
+    width: 100%;
+    max-width: 440px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    padding-top: 24px;
+  }
+  header { text-align: center; }
+  header h1 { font-size: 20px; font-weight: 600; letter-spacing: 0.5px; }
+  header p { color: var(--muted); font-size: 13px; margin-top: 4px; }
+
+  /* Mode toggle */
+  .modes {
+    display: flex;
+    background: var(--surface);
+    border-radius: 999px;
+    padding: 4px;
+    gap: 4px;
+  }
+  .modes button {
+    flex: 1;
+    border: none;
+    background: transparent;
+    color: var(--muted);
+    font-size: 14px;
+    font-weight: 600;
+    padding: 10px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: background 0.2s, color 0.2s;
+  }
+  .modes button.active { color: #fff; }
+  .modes button.active.work { background: var(--work); }
+  .modes button.active.break { background: var(--break); color: #0f1115; }
+
+  /* Timer card */
+  .timer-card {
+    background: var(--surface);
+    border-radius: var(--radius);
+    padding: 32px 24px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 24px;
+  }
+  .ring-wrap { position: relative; width: 240px; height: 240px; }
+  svg.ring { transform: rotate(-90deg); width: 100%; height: 100%; }
+  .ring-bg { fill: none; stroke: var(--surface-2); stroke-width: 12; }
+  .ring-fg {
+    fill: none;
+    stroke: var(--accent);
+    stroke-width: 12;
+    stroke-linecap: round;
+    transition: stroke-dashoffset 0.4s linear, stroke 0.3s;
+  }
+  .ring-center {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+  }
+  .time { font-size: 52px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: 1px; }
+  .state-label { color: var(--muted); font-size: 13px; text-transform: uppercase; letter-spacing: 2px; margin-top: 4px; }
+
+  .controls { display: flex; gap: 12px; width: 100%; }
+  .controls button {
+    flex: 1;
+    border: none;
+    border-radius: 12px;
+    padding: 16px;
+    font-size: 16px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: transform 0.1s, opacity 0.2s, background 0.2s;
+  }
+  .controls button:active { transform: scale(0.97); }
+  .btn-primary { background: var(--accent); color: #fff; }
+  .btn-secondary { background: var(--surface-2); color: var(--text); flex: 0 0 auto; padding: 16px 20px; }
+
+  /* Task input */
+  .task-box {
+    background: var(--surface);
+    border-radius: var(--radius);
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .task-box label { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; }
+  .task-box input {
+    background: var(--surface-2);
+    border: 1px solid transparent;
+    border-radius: 10px;
+    padding: 14px;
+    color: var(--text);
+    font-size: 15px;
+    outline: none;
+    transition: border 0.2s;
+  }
+  .task-box input:focus { border-color: var(--accent); }
+  .task-box input::placeholder { color: var(--muted); }
+
+  /* Stats */
+  .stats-grid { display: flex; gap: 16px; }
+  .stat {
+    flex: 1;
+    background: var(--surface);
+    border-radius: var(--radius);
+    padding: 18px;
+    text-align: center;
+  }
+  .stat .num { font-size: 28px; font-weight: 700; }
+  .stat .lbl { font-size: 12px; color: var(--muted); margin-top: 4px; }
+  .stat .fire { font-size: 18px; margin-left: 2px; }
+  .stat .fire.dim { filter: grayscale(1); opacity: 0.4; }
+
+  /* Chart */
+  .chart-card {
+    background: var(--surface);
+    border-radius: var(--radius);
+    padding: 20px;
+  }
+  .chart-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 20px; }
+  .chart-head h2 { font-size: 15px; font-weight: 600; }
+  .chart-head span { font-size: 12px; color: var(--muted); }
+  .chart {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 8px;
+    height: 140px;
+  }
+  .bar-col { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 8px; height: 100%; justify-content: flex-end; }
+  .bar-track { width: 100%; flex: 1; display: flex; align-items: flex-end; }
+  .bar {
+    width: 100%;
+    background: var(--bar);
+    border-radius: 6px 6px 0 0;
+    min-height: 4px;
+    height: 0;
+    transition: height 0.6s cubic-bezier(.2,.8,.2,1), opacity 0.2s, box-shadow 0.2s;
+    position: relative;
+  }
+  .bar.empty { background: var(--surface-2); }
+  .bar-val { position: absolute; top: -18px; left: 0; right: 0; text-align: center; font-size: 11px; color: var(--muted); }
+  .bar-day { font-size: 11px; color: var(--muted); }
+  .bar-col { cursor: pointer; }
+  .bar-col .bar-track:active .bar { transform: scaleY(0.98); }
+  .bar-col.selected .bar { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent); }
+  .bar-col.selected .bar-day { color: var(--accent); font-weight: 700; }
+  .bar-col.today .bar-day { color: var(--accent); font-weight: 700; }
+
+  /* Day detail */
+  .day-detail {
+    margin-top: 20px;
+    padding-top: 16px;
+    border-top: 1px solid var(--surface-2);
+  }
+  .day-detail-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    margin-bottom: 12px;
+  }
+  .day-detail-head #detailDate { font-size: 14px; font-weight: 600; }
+  .day-detail-head #detailSummary { font-size: 12px; color: var(--muted); }
+  .task-list { list-style: none; display: flex; flex-direction: column; gap: 8px; }
+  .task-list li {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    background: var(--surface-2);
+    border-radius: 10px;
+    padding: 10px 12px;
+    font-size: 14px;
+  }
+  .task-list li .t-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .task-list li .t-mins { color: var(--muted); font-size: 12px; white-space: nowrap; }
+  .task-list li.muted { color: var(--muted); justify-content: center; background: transparent; padding: 8px; }
+
+  footer { text-align: center; }
+  .reset-stats {
+    background: none;
+    border: none;
+    color: var(--muted);
+    font-size: 12px;
+    cursor: pointer;
+    text-decoration: underline;
+    padding: 8px;
+  }
+</style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <h1>🍅 Pomodoro Focus</h1>
+      <p>Work 25 · Break 5</p>
+    </header>
+
+    <div class="modes">
+      <button id="modeWork" class="active work">Focus</button>
+      <button id="modeBreak" class="break">Break</button>
+    </div>
+
+    <div class="timer-card">
+      <div class="ring-wrap">
+        <svg class="ring" viewBox="0 0 240 240">
+          <circle class="ring-bg" cx="120" cy="120" r="108"></circle>
+          <circle class="ring-fg" id="ringFg" cx="120" cy="120" r="108"></circle>
+        </svg>
+        <div class="ring-center">
+          <div class="time" id="timeDisplay">25:00</div>
+          <div class="state-label" id="stateLabel">Ready</div>
+        </div>
+      </div>
+      <div class="controls">
+        <button class="btn-primary" id="startBtn">Start</button>
+        <button class="btn-secondary" id="resetBtn">Reset</button>
+      </div>
+    </div>
+
+    <div class="task-box">
+      <label for="taskInput">Current Task</label>
+      <input type="text" id="taskInput" placeholder="What are you focusing on?" maxlength="80">
+    </div>
+
+    <div class="stats-grid">
+      <div class="stat">
+        <div class="num" id="todayMins">0</div>
+        <div class="lbl">Focus min today</div>
+      </div>
+      <div class="stat">
+        <div class="num" id="todaySessions">0</div>
+        <div class="lbl">Sessions today</div>
+      </div>
+      <div class="stat">
+        <div class="num" id="streakCount">0<span class="fire">🔥</span></div>
+        <div class="lbl">Day streak</div>
+      </div>
+    </div>
+
+    <div class="chart-card">
+      <div class="chart-head">
+        <h2>This Week</h2>
+        <span id="weekTotal">0 min</span>
+      </div>
+      <div class="chart" id="chart"></div>
+      <div class="day-detail" id="dayDetail" hidden>
+        <div class="day-detail-head">
+          <span id="detailDate">—</span>
+          <span id="detailSummary"></span>
+        </div>
+        <ul class="task-list" id="taskList"></ul>
+      </div>
+    </div>
+
+    <footer>
+      <button class="reset-stats" id="resetStats">Reset all stats</button>
+    </footer>
+  </div>
+
+<script>
+(function () {
+  "use strict";
+
+  var WORK_MIN = 25;
+  var BREAK_MIN = 5;
+  var STORAGE_KEY = "pomodoro.focus.v1";
+
+  // ---- State ----
+  var mode = "work";            // "work" | "break"
+  var remaining = WORK_MIN * 60; // seconds
+  var running = false;
+  var ticker = null;
+  var endTime = null;           // timestamp when current run should finish
+  var selectedKey = null;       // chart day currently expanded in the detail panel
+
+  // ---- DOM ----
+  var $ = function (id) { return document.getElementById(id); };
+  var timeDisplay = $("timeDisplay");
+  var stateLabel = $("stateLabel");
+  var startBtn = $("startBtn");
+  var resetBtn = $("resetBtn");
+  var modeWork = $("modeWork");
+  var modeBreak = $("modeBreak");
+  var taskInput = $("taskInput");
+  var ringFg = $("ringFg");
+  var root = document.documentElement;
+
+  var RADIUS = 108;
+  var CIRC = 2 * Math.PI * RADIUS;
+  ringFg.style.strokeDasharray = CIRC;
+
+  // ---- Persistence ----
+  function loadData() {
+    try {
+      var raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) return JSON.parse(raw);
+    } catch (e) {}
+    return { days: {}, task: "" };
+  }
+  function saveData(d) {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(d)); } catch (e) {}
+  }
+  var data = loadData();
+
+  function dateKey(d) {
+    // local YYYY-MM-DD
+    var y = d.getFullYear();
+    var m = String(d.getMonth() + 1).padStart(2, "0");
+    var day = String(d.getDate()).padStart(2, "0");
+    return y + "-" + m + "-" + day;
+  }
+
+  function recordFocus(minutes) {
+    var key = dateKey(new Date());
+    var day = data.days[key];
+    if (!day) { day = { minutes: 0, sessions: 0, tasks: {} }; data.days[key] = day; }
+    if (!day.tasks) day.tasks = {};
+    day.minutes += minutes;
+    day.sessions += 1;
+
+    var label = (taskInput.value || "").trim() || "Untitled";
+    if (!day.tasks[label]) day.tasks[label] = { minutes: 0, sessions: 0 };
+    day.tasks[label].minutes += minutes;
+    day.tasks[label].sessions += 1;
+
+    saveData(data);
+    renderStats();
+  }
+
+  // Consecutive days (ending today, or yesterday if today is still empty)
+  // with at least one completed session.
+  function computeStreak() {
+    var count = 0;
+    var d = new Date();
+    var todayKey = dateKey(d);
+    var todayDone = data.days[todayKey] && data.days[todayKey].sessions > 0;
+    if (!todayDone) d.setDate(d.getDate() - 1);
+    while (true) {
+      var key = dateKey(d);
+      if (data.days[key] && data.days[key].sessions > 0) {
+        count++;
+        d.setDate(d.getDate() - 1);
+      } else break;
+    }
+    return { count: count, activeToday: !!todayDone };
+  }
+
+  // ---- Timer logic ----
+  function durationFor(m) { return (m === "work" ? WORK_MIN : BREAK_MIN) * 60; }
+
+  function formatTime(secs) {
+    var m = Math.floor(secs / 60);
+    var s = secs % 60;
+    return String(m).padStart(2, "0") + ":" + String(s).padStart(2, "0");
+  }
+
+  function applyThemeColor() {
+    var color = mode === "work" ? getCss("--work") : getCss("--break");
+    root.style.setProperty("--accent", color);
+    root.style.setProperty("--bar", getCss("--work"));
+    ringFg.style.stroke = color;
+  }
+  function getCss(name) {
+    return getComputedStyle(root).getPropertyValue(name).trim();
+  }
+
+  function renderTimer() {
+    timeDisplay.textContent = formatTime(remaining);
+    var total = durationFor(mode);
+    var progress = (total - remaining) / total; // 0..1 elapsed
+    ringFg.style.strokeDashoffset = CIRC * (1 - progress);
+    if (running) {
+      stateLabel.textContent = mode === "work" ? "Focusing" : "On break";
+    } else if (remaining < total) {
+      stateLabel.textContent = "Paused";
+    } else {
+      stateLabel.textContent = "Ready";
+    }
+    document.title = (running ? formatTime(remaining) + " · " : "") +
+      (mode === "work" ? "Focus" : "Break") + " — Pomodoro";
+    startBtn.textContent = running ? "Pause" : (remaining < total ? "Resume" : "Start");
+  }
+
+  function setMode(newMode, force) {
+    if (running && !force) return;
+    mode = newMode;
+    remaining = durationFor(mode);
+    running = false;
+    clearInterval(ticker);
+    modeWork.classList.toggle("active", mode === "work");
+    modeBreak.classList.toggle("active", mode === "break");
+    applyThemeColor();
+    renderTimer();
+  }
+
+  function tick() {
+    remaining = Math.max(0, Math.round((endTime - Date.now()) / 1000));
+    if (remaining <= 0) {
+      completeSession();
+      return;
+    }
+    renderTimer();
+  }
+
+  function start() {
+    if (running) return;
+    running = true;
+    endTime = Date.now() + remaining * 1000;
+    ticker = setInterval(tick, 250);
+    renderTimer();
+  }
+
+  function pause() {
+    if (!running) return;
+    running = false;
+    clearInterval(ticker);
+    renderTimer();
+  }
+
+  function toggle() { running ? pause() : start(); }
+
+  function reset() {
+    running = false;
+    clearInterval(ticker);
+    remaining = durationFor(mode);
+    renderTimer();
+  }
+
+  function completeSession() {
+    running = false;
+    clearInterval(ticker);
+    remaining = 0;
+    renderTimer();
+    notify();
+
+    var finished = mode;
+    if (finished === "work") {
+      recordFocus(WORK_MIN);
+      setMode("break", true);
+    } else {
+      setMode("work", true);
+    }
+  }
+
+  // ---- Feedback ----
+  function notify() {
+    beep();
+    if ("vibrate" in navigator) { try { navigator.vibrate([200, 100, 200]); } catch (e) {} }
+  }
+  function beep() {
+    try {
+      var Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      var ctx = new Ctx();
+      var o = ctx.createOscillator();
+      var g = ctx.createGain();
+      o.connect(g); g.connect(ctx.destination);
+      o.type = "sine";
+      o.frequency.value = mode === "work" ? 660 : 880;
+      g.gain.setValueAtTime(0.0001, ctx.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.3, ctx.currentTime + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.6);
+      o.start();
+      o.stop(ctx.currentTime + 0.6);
+      o.onended = function () { ctx.close(); };
+    } catch (e) {}
+  }
+
+  // ---- Stats rendering ----
+  function renderStats() {
+    var todayKey = dateKey(new Date());
+    var today = data.days[todayKey] || { minutes: 0, sessions: 0 };
+    $("todayMins").textContent = today.minutes;
+    $("todaySessions").textContent = today.sessions;
+
+    var streak = computeStreak();
+    $("streakCount").innerHTML = streak.count +
+      '<span class="fire' + (streak.activeToday ? "" : " dim") + '">🔥</span>';
+
+    renderChart();
+    // keep an open detail panel in sync (e.g. after completing a session)
+    if (selectedKey) showDayDetail(selectedKey);
+  }
+
+  function renderChart() {
+    var chart = $("chart");
+    chart.innerHTML = "";
+    var dayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+    var now = new Date();
+    var days = [];
+    var max = 0;
+    var weekTotal = 0;
+
+    for (var i = 6; i >= 0; i--) {
+      var d = new Date(now);
+      d.setDate(now.getDate() - i);
+      var key = dateKey(d);
+      var mins = (data.days[key] && data.days[key].minutes) || 0;
+      days.push({ label: dayNames[d.getDay()], mins: mins, isToday: i === 0, key: key });
+      if (mins > max) max = mins;
+      weekTotal += mins;
+    }
+
+    $("weekTotal").textContent = weekTotal + " min";
+
+    days.forEach(function (day) {
+      var col = document.createElement("div");
+      col.className = "bar-col" + (day.isToday ? " today" : "") +
+        (day.key === selectedKey ? " selected" : "");
+      col.setAttribute("role", "button");
+      col.setAttribute("tabindex", "0");
+      col.setAttribute("aria-label", day.label + ", " + day.mins + " minutes");
+
+      var track = document.createElement("div");
+      track.className = "bar-track";
+
+      var bar = document.createElement("div");
+      bar.className = "bar" + (day.mins === 0 ? " empty" : "");
+
+      if (day.mins > 0) {
+        var val = document.createElement("div");
+        val.className = "bar-val";
+        val.textContent = day.mins;
+        bar.appendChild(val);
+      }
+
+      track.appendChild(bar);
+
+      var lbl = document.createElement("div");
+      lbl.className = "bar-day";
+      lbl.textContent = day.label;
+
+      col.appendChild(track);
+      col.appendChild(lbl);
+
+      col.addEventListener("click", function () { toggleDayDetail(day.key); });
+      col.addEventListener("keydown", function (e) {
+        if (e.key === "Enter" || e.code === "Space") { e.preventDefault(); toggleDayDetail(day.key); }
+      });
+
+      chart.appendChild(col);
+
+      // animate height after insertion
+      requestAnimationFrame(function () {
+        var pct = max > 0 && day.mins > 0 ? (day.mins / max) * 100 : (day.mins === 0 ? 2 : 100);
+        bar.style.height = pct + "%";
+      });
+    });
+  }
+
+  // ---- Day detail panel ----
+  function toggleDayDetail(key) {
+    if (selectedKey === key) {
+      selectedKey = null;
+      $("dayDetail").hidden = true;
+      refreshChartSelection();
+    } else {
+      selectedKey = key;
+      showDayDetail(key);
+      refreshChartSelection();
+    }
+  }
+
+  function refreshChartSelection() {
+    var cols = $("chart").querySelectorAll(".bar-col");
+    var i = 6;
+    cols.forEach(function (col) {
+      var d = new Date();
+      d.setDate(d.getDate() - i);
+      col.classList.toggle("selected", dateKey(d) === selectedKey);
+      i--;
+    });
+  }
+
+  function prettyDate(key) {
+    var parts = key.split("-");
+    var d = new Date(+parts[0], +parts[1] - 1, +parts[2]);
+    var todayKey = dateKey(new Date());
+    var yd = new Date(); yd.setDate(yd.getDate() - 1);
+    if (key === todayKey) return "Today";
+    if (key === dateKey(yd)) return "Yesterday";
+    return d.toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" });
+  }
+
+  function showDayDetail(key) {
+    var panel = $("dayDetail");
+    var day = data.days[key] || { minutes: 0, sessions: 0, tasks: {} };
+    panel.hidden = false;
+    $("detailDate").textContent = prettyDate(key);
+    $("detailSummary").textContent = day.minutes + " min · " +
+      day.sessions + (day.sessions === 1 ? " session" : " sessions");
+
+    var list = $("taskList");
+    list.innerHTML = "";
+    var tasks = day.tasks || {};
+    var names = Object.keys(tasks);
+
+    if (names.length === 0) {
+      var li = document.createElement("li");
+      li.className = "muted";
+      li.textContent = day.sessions > 0 ? "No task labels recorded" : "No focus sessions this day";
+      list.appendChild(li);
+      return;
+    }
+
+    names.sort(function (a, b) { return tasks[b].minutes - tasks[a].minutes; });
+    names.forEach(function (name) {
+      var t = tasks[name];
+      var li = document.createElement("li");
+      var nameEl = document.createElement("span");
+      nameEl.className = "t-name";
+      nameEl.textContent = name;
+      var minsEl = document.createElement("span");
+      minsEl.className = "t-mins";
+      minsEl.textContent = t.minutes + " min · " + t.sessions + "×";
+      li.appendChild(nameEl);
+      li.appendChild(minsEl);
+      list.appendChild(li);
+    });
+  }
+
+  // ---- Events ----
+  startBtn.addEventListener("click", toggle);
+  resetBtn.addEventListener("click", reset);
+  modeWork.addEventListener("click", function () { setMode("work"); });
+  modeBreak.addEventListener("click", function () { setMode("break"); });
+
+  taskInput.value = data.task || "";
+  taskInput.addEventListener("input", function () {
+    data.task = taskInput.value;
+    saveData(data);
+  });
+
+  $("resetStats").addEventListener("click", function () {
+    if (confirm("Reset all focus stats? This cannot be undone.")) {
+      data.days = {};
+      selectedKey = null;
+      $("dayDetail").hidden = true;
+      saveData(data);
+      renderStats();
+    }
+  });
+
+  document.addEventListener("keydown", function (e) {
+    if (e.target === taskInput) return;
+    if (e.code === "Space") { e.preventDefault(); toggle(); }
+    else if (e.key === "r" || e.key === "R") { reset(); }
+  });
+
+  // Keep timer accurate when tab regains focus
+  document.addEventListener("visibilitychange", function () {
+    if (!document.hidden && running) tick();
+  });
+
+  // ---- Init ----
+  applyThemeColor();
+  renderTimer();
+  renderStats();
+})();
+</script>
+</body>
+</html>
